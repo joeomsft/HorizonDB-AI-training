@@ -1,0 +1,107 @@
+{
+    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+        "clusterName": {
+            "type": "string",
+            "defaultValue": "horizondb-quickstart",
+            "minLength": 1,
+            "maxLength": 58,
+            "metadata": {
+                "description": "Lowercase cluster name. Use letters, digits, and hyphens, and start and end with a letter or digit. The pool name adds the -pool suffix."
+            }
+        },
+        "location": {
+            "type": "string",
+            "defaultValue": "[resourceGroup().location]",
+            "metadata": {
+                "description": "Azure region that supports HorizonDB and the compute configuration in this template."
+            }
+        },
+        "administratorLogin": {
+            "type": "string",
+            "defaultValue": "adminuser",
+            "minLength": 1,
+            "maxLength": 63
+        },
+        "administratorLoginPassword": {
+            "type": "securestring",
+            "minLength": 8,
+            "maxLength": 128
+        },
+        "clientIpAddress": {
+            "type": "string",
+            "minLength": 7,
+            "maxLength": 15,
+            "metadata": {
+                "description": "Public IPv4 address of the client that will connect to the cluster."
+            }
+        }
+    },
+    "variables": {
+        "poolName": "[concat(parameters('clusterName'), '-pool')]"
+    },
+    "resources": [
+        {
+            "type": "Microsoft.HorizonDb/clusters",
+            "apiVersion": "2026-10-01-preview",
+            "name": "[parameters('clusterName')]",
+            "location": "[parameters('location')]",
+            "properties": {
+                "postgreSqlVersion": "17",
+                "network": {
+                    "publicAccess": "Enabled"
+                },
+                "backup": {
+                    "geoRedundancy": "Disabled"
+                }
+            }
+        },
+        {
+            "type": "Microsoft.HorizonDb/clusters/pools",
+            "apiVersion": "2026-10-01-preview",
+            "name": "[concat(parameters('clusterName'), '/', variables('poolName'))]",
+            "dependsOn": [
+                "[resourceId('Microsoft.HorizonDb/clusters', parameters('clusterName'))]"
+            ],
+            "properties": {
+                "computeModel": {
+                    "type": "Provisioned",
+                    "computeProcessor": "AMD",
+                    "computeGeneration": 1,
+                    "vCores": 2
+                },
+                "nodeCount": 1,
+                "highAvailability": {
+                    "mode": "Disabled"
+                }
+            }
+        },
+        {
+            "type": "Microsoft.HorizonDb/clusters/authentications",
+            "apiVersion": "2026-10-01-preview",
+            "name": "[concat(parameters('clusterName'), '/passwordMethod')]",
+            "dependsOn": [
+                "[resourceId('Microsoft.HorizonDb/clusters/pools', parameters('clusterName'), variables('poolName'))]"
+            ],
+            "properties": {
+                "state": "Enabled",
+                "administratorLogin": "[parameters('administratorLogin')]",
+                "administratorLoginPassword": "[parameters('administratorLoginPassword')]"
+            }
+        },
+        {
+            "type": "Microsoft.HorizonDb/clusters/pools/firewallRules",
+            "apiVersion": "2026-10-01-preview",
+            "name": "[concat(parameters('clusterName'), '/', variables('poolName'), '/client-ip')]",
+            "dependsOn": [
+                "[resourceId('Microsoft.HorizonDb/clusters/pools', parameters('clusterName'), variables('poolName'))]",
+                "[resourceId('Microsoft.HorizonDb/clusters/authentications', parameters('clusterName'), 'passwordMethod')]"
+            ],
+            "properties": {
+                "startIpAddress": "[parameters('clientIpAddress')]",
+                "endIpAddress": "[parameters('clientIpAddress')]"
+            }
+        }
+    ]
+}
